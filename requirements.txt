@@ -1,7 +1,7 @@
 # Core NeuroMind dependencies (Python 3.12 recommended)
 # Install PyTorch CUDA first via: see requirements-cuda.txt
 numpy>=1.26.0,<2.0.0
-pandas>=2.1.0
+pandas>=2.3.3
 PyYAML>=6.0
 requests>=2.31.0
 defusedxml>=0.7.1
