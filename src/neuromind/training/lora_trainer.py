@@ -76,16 +76,25 @@ class LoRATrainer:
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         base_model_name = str(self.cfg["base_model"])
+        model_revision = str(self.cfg.get("model_revision", "main"))
         output_dir = Path(self.cfg.get("output_dir", "checkpoints/lora/run"))
         output_dir.mkdir(parents=True, exist_ok=True)
         log_dir = Path(self.cfg.get("log_dir", "artifacts/logs"))
         metrics_logger = JsonlMetricsLogger(log_dir / f"{self.cfg.get('run_name', 'lora')}.jsonl")
 
-        tokenizer = AutoTokenizer.from_pretrained(base_model_name)
+        tokenizer = AutoTokenizer.from_pretrained(
+            base_model_name,
+            revision=model_revision,
+            trust_remote_code=False,
+        )
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
 
-        load_kwargs: dict[str, Any] = {"low_cpu_mem_usage": True}
+        load_kwargs: dict[str, Any] = {
+            "low_cpu_mem_usage": True,
+            "revision": model_revision,
+            "trust_remote_code": False,
+        }
         use_4bit = bool(self.cfg.get("load_in_4bit", False)) and self.device.startswith("cuda")
         use_8bit = bool(self.cfg.get("load_in_8bit", False)) and self.device.startswith("cuda")
 
@@ -104,8 +113,13 @@ class LoRATrainer:
                 torch.float16 if (self.device.startswith("cuda") and self.precision == "fp16") else torch.float32
             )
 
-        logger.info("Loading base model %s (device=%s, precision=%s)", base_model_name, self.device, self.precision)
-        model = AutoModelForCausalLM.from_pretrained(base_model_name, **load_kwargs)
+        logger.info("Loading base model %s@%s (device=%s, precision=%s)", base_model_name, model_revision, self.device, self.precision)
+        model = AutoModelForCausalLM.from_pretrained(
+            base_model_name,
+            revision=model_revision,
+            trust_remote_code=False,
+            **{k: v for k, v in load_kwargs.items() if k not in ("revision", "trust_remote_code")},
+        )
         if not (use_4bit or use_8bit):
             model.to(self.device)
         if use_4bit or use_8bit:

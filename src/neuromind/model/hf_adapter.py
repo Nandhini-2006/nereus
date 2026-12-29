@@ -20,10 +20,12 @@ class HFLMAdapter:
         adapter_path: str | Path | None = None,
         device: str = "cpu",
         precision: str = "fp16",
+        revision: str = "main",
     ) -> None:
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.model_name = model_name_or_path
+        self.revision = revision
         self.device = device
         self.dtype = (
             torch.float16
@@ -31,15 +33,24 @@ class HFLMAdapter:
             else (torch.bfloat16 if (device.startswith("cuda") and precision == "bf16") else torch.float32)
         )
 
-        logger.info("Loading HF tokenizer & model: %s (%s, %s)", model_name_or_path, device, self.dtype)
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name_or_path)
+        logger.info(
+            "Loading HF tokenizer & model: %s@%s (%s, %s)",
+            model_name_or_path, revision, device, self.dtype,
+        )
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            model_name_or_path,
+            revision=revision,
+            trust_remote_code=False,
+        )
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
         self.model = AutoModelForCausalLM.from_pretrained(
             model_name_or_path,
+            revision=revision,
             torch_dtype=self.dtype,
             low_cpu_mem_usage=True,
+            trust_remote_code=False,
         )
         if adapter_path is not None:
             from peft import PeftModel
