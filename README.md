@@ -124,7 +124,7 @@ All custom models share a single configurable implementation (`src/neuromind/mod
 | [neuromind_medium.yaml](configs/model/neuromind_medium.yaml) | **29.37M** | 8 | 512 | 8 / 8 | GELU (2048) | RoPE | RMSNorm | `true` |
 | [neuromind_hybrid_50m.yaml](configs/model/neuromind_hybrid_50m.yaml) | **43.59M** | 10 | 576 | 8 / 4 (GQA) | SwiGLU (1536) | RoPE | RMSNorm | `true` |
 
-*Exact parameter counts are analytically estimated in `NeuroMindConfig.estimate_params()` and verified against `model.count_parameters()` in unit tests (assuming `vocab_size=8192`, except `hybrid_50m` at `12288`).*
+- **Exact parameter counts:** Analytically computed in `NeuroMindConfig.estimate_params()` and checked against `model.count_parameters()` in tests (assuming `vocab_size=8192`, except `hybrid_50m` at `12288`).
 
 ### Implemented Transformer Primitives
 - **Normalization (`norms.py`):** From-scratch `RMSNorm` and `LayerNorm` (computed in FP32 for numerical stability).
@@ -446,16 +446,28 @@ python scripts/10_generate.py --mode llm_plus_rag --hf-model microsoft/biogpt --
 
 ---
 
-## Verified Smoke-Test Results
+## Current Corpus & Project Status (Honest Snapshot)
 
-All pipeline components have been executed end-to-end on the target laptop (with **no fabricated metrics**):
+All pipeline modules and fixes are implemented. **No full training run has been executed yet** — only smoke tests have run so far.
 
-- **Offline Pipeline Check (10 seed docs, 512-vocab BPE, 4,742 tokens):**
-  - 6-step CPU smoke run (`4.33M` params, `fp32`): `val_loss` dropped **6.2183 → 5.9644** (`val_ppl` **501.87 → 389.32**) at **~1,800 tok/s** using **~370 MiB RAM**.
-  - FAISS RAG (`tfidf_svd_offline` fallback) retrieved grounded citations with inline `[1]`–`[4]` references and evidence-tier tags.
-  - GPT-1 ablation runner verified Eq. 5 joint objective (`last_aux_lm_loss`: `5.8906` pretrained vs. `6.2140` random init vs. `0.0` no-aux-LM), partial layer transfer (`3, 12, 21, 30, 39` tensors across `0..4` blocks), and Section 5 zero-shot probes.
-- **Real Local PubMed Collection Status:**
-  - `143,868` peer-reviewed PubMed abstracts (**348.7 MiB**) were downloaded locally across all 8 diseases (~18,000 per disease, `1990–2026`). Full-scale processing, CUDA PyTorch installation, and multi-epoch training are ready to run locally.
+- **Local Raw Corpus:** `143,868` PubMed abstracts fetched across 8 diseases (`348.7 MiB`, stored locally and gitignored).
+- **Local Processed Corpus (`data/processed/corpus_stats.json`):** `138,655` documents after cleaning & dedup (`30.4M` words; `138,645` from PubMed + `10` starter seed docs; PMC OA and MedlinePlus currently contributed **0** documents).
+- **Disease Balance (multi-label):** Alzheimer's `33,719` → Dementia `26,454` → Parkinson's `25,581` → Stroke `20,745` → MS `19,671` → ALS `19,554` → Epilepsy `19,220` → Huntington's `17,908`.
+- **Evidence Tags (pre-fix run):** `95,340` (`68.8%`) were `"uncertain"`. Expanded PubMed publication-type, MeSH, and structured-abstract cues are now implemented in `evidence_tagging.py` — rebuild `03_build_corpus.py` to refresh counts.
+- **Stage 1 / Stage 2 / LoRA:** Smoke-tested only (`6` steps on seed docs). No full benchmark numbers exist yet.
+- **QA Benchmark:** Currently `10` seed-linked items (`data/benchmarks/neuro_qa.jsonl`); expanding to 100+ PMID-linked questions is planned in Phase 4.
+
+### Review Fixes Applied (Dec 2026)
+1. **Dependency pin:** `tokenizers>=0.20.0,<0.22.0` in `requirements.txt` and `pyproject.toml` (fixes `tokenizers 1.x` import breakage).
+2. **MinHash/LSH deduplication:** Upgraded to vectorized **128-permutation NumPy MinHash (32 bands × 4 rows)** with no 64-entry bucket truncation cap.
+3. **GPT-1 similarity & entailment scaling:** Bounded balanced pair sampling (`max_similarity_pairs=20,000`), O(N) disease grouping, and **hard same-disease / negated-term negatives**.
+4. **GPT-1 disease masking:** Masks disease names & registry synonyms with `[DISEASE]` in classification and MCQA tasks to prevent keyword-spotting shortcuts.
+5. **Strict checkpoint check:** `GPT1FineTuner` now raises `FileNotFoundError` when `use_pretrained=True` and the checkpoint path is missing (and `gpt1_finetune.yaml` defaults to `checkpoints/scratch/small/best.pt`).
+6. **RAG pre-filtering & BM25 cache:** Filters apply before candidate truncation with dynamic FAISS expansion, and compact inverted-index BM25 persists to `bm25.pkl`.
+7. **Fair evaluation & BPB:** Added tokenizer-agnostic **bits-per-byte (BPB)**, optional **NLI consistency hook**, and `N/A` grounding marks for `llm_only` (plus `.github/workflows/ci.yml`).
+
+### Earlier Smoke-Test Check (Seed Docs Only)
+- 6-step CPU smoke run (`4.33M` params, `fp32`, 10 seed docs): `val_loss` **6.2183 → 5.9644** (`~1,800 tok/s`, `~370 MiB RAM`). This verifies the training loop executes — it does **not** reflect model quality.
 
 ---
 

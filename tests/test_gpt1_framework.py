@@ -123,3 +123,44 @@ def test_partial_layer_transfer_and_zero_shot_probes(tmp_path, seed_docs):
     summary = tuner.train(train_docs=seed_docs[:6], val_docs=seed_docs[6:8], use_pretrained=False)
     assert summary["train_examples"] > 0
     assert 0.0 <= summary["train_acc"] <= 1.0
+
+
+def test_gpt1_review_regression_fixes(tmp_path, seed_docs):
+    import pytest
+    from neuromind.training.gpt1_finetuner import (
+        build_disease_classification_examples,
+        build_entailment_examples,
+        build_similarity_examples,
+    )
+
+    _, tok_dir = _build_tok(tmp_path, seed_docs)
+
+    # Bug 5: missing pretrained checkpoint MUST raise FileNotFoundError (no silent random fallback)
+    tuner = GPT1FineTuner(
+        {
+            "task": "classification",
+            "tokenizer_dir": str(tok_dir),
+            "pretrained_checkpoint": str(tmp_path / "does_not_exist.pt"),
+            "device": "cpu",
+        }
+    )
+    with pytest.raises(FileNotFoundError):
+        tuner.train(train_docs=seed_docs, val_docs=[], use_pretrained=True)
+
+    # Label leakage fix: disease names masked in classification input
+    clf_ex, _ = build_disease_classification_examples(seed_docs, mask_diseases=True)
+    assert clf_ex
+    assert "[DISEASE]" in clf_ex[0].text_a
+
+    # Bug 3: bounded similarity sampling even on larger replicated corpus
+    many_docs = []
+    for i in range(60):
+        base = seed_docs[i % len(seed_docs)]
+        many_docs.append(type(base)(**{**base.to_dict(), "doc_id": f"d_{i}"}))
+    sim_ex, _ = build_similarity_examples(many_docs, seed=42, max_pairs=100)
+    assert len(sim_ex) == 100
+
+    # Bug 4: fast same-disease / perturbed hard negatives
+    ent_ex, _ = build_entailment_examples(many_docs, seed=42, max_examples=60)
+    assert len(ent_ex) == 60
+    assert {e.label for e in ent_ex} == {0, 1}

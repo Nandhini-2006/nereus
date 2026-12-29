@@ -51,7 +51,13 @@ def test_citation_and_hallucination_detection():
 
 
 def test_sliding_perplexity_runs(tiny_model_cfg):
+    from neuromind.evaluation.perplexity import compute_bits_per_byte
+
     model = NeuroMindLM(tiny_model_cfg)
-    stats = compute_sliding_perplexity(model, list(range(1, 50)), max_length=24, stride=12)
+    stats = compute_sliding_perplexity(
+        model, list(range(1, 50)), max_length=24, stride=12, total_utf8_bytes=200
+    )
     assert stats["tokens"] == 48
     assert stats["perplexity"] > 1.0
+    assert stats["bits_per_byte"] > 0.0
+    assert compute_bits_per_byte(1.0, 100, 400) > 0.0

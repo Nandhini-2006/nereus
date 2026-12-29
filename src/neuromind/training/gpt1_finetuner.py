@@ -1,8 +1,22 @@
-"""Stage 2 GPT-1 discriminative fine-tuning loop & neurological task dataset builders."""
+"""Stage 2 GPT-1 discriminative fine-tuning loop & neurological task dataset builders.
+
+Fixes applied per project review:
+- Bug 3: `build_similarity_examples` samples a fixed balanced budget (`max_pairs`,
+  50% same-disease / 50% different-disease) instead of O(N^2) all-pairs.
+- Bug 4: `build_entailment_examples` pre-groups docs by disease once in O(N) and
+  builds hard SAME-DISEASE negatives (sentence from same-disease peer or negated/swapped
+  clinical term) so entailment is real claim verification rather than topic matching.
+- Bug 5: `_init_backbone` raises `FileNotFoundError` when `use_pretrained=True` and
+  the checkpoint file is missing instead of silently initializing randomly.
+- Label leakage fix: masks disease names & synonyms via `DiseaseTagger.mask_diseases()`
+  in `classification` and `multiple_choice` tasks when `mask_diseases=True`.
+"""
 
 from __future__ import annotations
 
 import random
+import re
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,6 +24,7 @@ from typing import Any
 import torch
 
 from neuromind.constants import CORE_DISEASES, EVIDENCE_TIERS
+from neuromind.data.preprocessing.disease_tagging import DiseaseTagger
 from neuromind.model.config import NeuroMindConfig
 from neuromind.model.task_heads import GPT1InputTransformer, NeuroMindForSequenceTask
 from neuromind.model.transformer import NeuroMindLM
@@ -24,6 +39,21 @@ from neuromind.utils.reproducibility import set_seed
 
 logger = get_logger("neuromind.training.gpt1_finetuner")
 
+_ANTONYM_SWAPS: tuple[tuple[str, str], ...] = (
+    ("increases", "decreases"),
+    ("increased", "decreased"),
+    ("reduces", "worsens"),
+    ("reduced", "elevated"),
+    ("higher", "lower"),
+    ("established", "unproven"),
+    ("ischemic", "hemorrhagic"),
+    ("dopaminergic", "cholinergic"),
+    ("upper motor", "lower motor"),
+    ("effective", "ineffective"),
+    ("improves", "impairs"),
+    ("prevents", "causes"),
+)
+
 
 @dataclass
 class TaskExample:
@@ -33,16 +63,49 @@ class TaskExample:
     choices: list[str] | None = None
 
 
-def build_disease_classification_examples(docs: list[DocumentRecord]) -> tuple[list[TaskExample], list[str]]:
-    """Build Stage 2 single-label neurological disease classification examples."""
+def _get_primary_disease(doc: DocumentRecord, valid: set[str]) -> str | None:
+    return next((d for d in doc.diseases if d in valid), None)
+
+
+def _split_good_sentences(text: str) -> list[str]:
+    return [s.strip() for s in text.split(". ") if len(s.split()) >= 6]
+
+
+def _make_perturbed_claim(sentence: str) -> str:
+    """Create a hard contradicted claim by swapping a key clinical term or inserting negation."""
+    for a, b in _ANTONYM_SWAPS:
+        pat_a = re.compile(rf"\b{re.escape(a)}\b", re.IGNORECASE)
+        if pat_a.search(sentence):
+            return pat_a.sub(b, sentence, count=1)
+        pat_b = re.compile(rf"\b{re.escape(b)}\b", re.IGNORECASE)
+        if pat_b.search(sentence):
+            return pat_b.sub(a, sentence, count=1)
+    # Deterministic fallback: negate common copula/auxiliary verbs
+    for verb in (" is ", " are ", " was ", " were ", " can ", " may "):
+        if verb in sentence and f"{verb}not " not in sentence:
+            return sentence.replace(verb, f"{verb}not ", 1)
+    return f"Contrary to the passage, {sentence[0].lower() + sentence[1:]}"
+
+
+def build_disease_classification_examples(
+    docs: list[DocumentRecord],
+    mask_diseases: bool = True,
+    tagger: DiseaseTagger | None = None,
+) -> tuple[list[TaskExample], list[str]]:
+    """Build Stage 2 single-label disease classification examples with optional name masking."""
     label_names = list(CORE_DISEASES)
     l2i = {name: i for i, name in enumerate(label_names)}
+    valid = set(label_names)
+    masker = (tagger or DiseaseTagger()) if mask_diseases else None
+
     examples: list[TaskExample] = []
     for d in docs:
-        primary = next((dis for dis in d.diseases if dis in l2i), None)
+        primary = _get_primary_disease(d, valid)
         if primary is None:
             continue
-        examples.append(TaskExample(text_a=f"{d.title}. {d.text}", label=l2i[primary]))
+        raw_text = f"{d.title}. {d.text}"
+        text = masker.mask_diseases(raw_text) if masker is not None else raw_text
+        examples.append(TaskExample(text_a=text, label=l2i[primary]))
     return examples, label_names
 
 
@@ -57,63 +120,167 @@ def build_evidence_tier_examples(docs: list[DocumentRecord]) -> tuple[list[TaskE
     return examples, label_names
 
 
-def build_entailment_examples(docs: list[DocumentRecord], seed: int = 42) -> tuple[list[TaskExample], list[str]]:
-    """Build neurological claim-verification NLI examples (entailed vs contradicted)."""
+def build_entailment_examples(
+    docs: list[DocumentRecord],
+    seed: int = 42,
+    max_examples: int = 40_000,
+) -> tuple[list[TaskExample], list[str]]:
+    """Build O(N) neurological claim-verification NLI examples with HARD same-disease negatives.
+
+    Half of negatives swap/negate a clinical term in the doc's own sentence (testing true
+    entailment rather than topic overlap); the other half sample a sentence from a
+    different paper sharing the SAME primary disease.
+    """
     rng = random.Random(seed)
     label_names = ["entailed", "contradicted"]
-    examples: list[TaskExample] = []
-    if len(docs) < 2:
-        return examples, label_names
+    if not docs:
+        return [], label_names
 
-    for i, doc in enumerate(docs):
-        sents = [s.strip() for s in doc.text.split(". ") if len(s.split()) >= 6]
+    # Pre-group by primary disease once: O(N)
+    valid = set(CORE_DISEASES)
+    by_disease: dict[str, list[int]] = defaultdict(list)
+    doc_sents: list[list[str]] = []
+    for idx, d in enumerate(docs):
+        sents = _split_good_sentences(d.text)
+        doc_sents.append(sents)
         if not sents:
             continue
-        # Positive (entailed): premise + claim drawn from the same document
+        primary = _get_primary_disease(d, valid) or "other"
+        by_disease[primary].append(idx)
+
+    eligible = [i for i, s in enumerate(doc_sents) if s]
+    max_docs = max(1, max_examples // 2)
+    if len(eligible) > max_docs:
+        eligible = rng.sample(eligible, k=max_docs)
+
+    examples: list[TaskExample] = []
+    for i in eligible:
+        sents = doc_sents[i]
         claim_pos = sents[0] if sents[0].endswith(".") else sents[0] + "."
-        premise = ". ".join(sents[1:]) if len(sents) > 1 else doc.text
+        premise = ". ".join(sents[1:]) if len(sents) > 1 else docs[i].text
         examples.append(TaskExample(text_a=premise, text_b=claim_pos, label=0))
 
-        # Negative (contradicted/mismatched): premise from doc i + claim from a different disease doc
-        others = [d for j, d in enumerate(docs) if j != i and d.diseases != doc.diseases] or [
-            d for j, d in enumerate(docs) if j != i
-        ]
-        other = rng.choice(others)
-        other_sents = [s.strip() for s in other.text.split(". ") if len(s.split()) >= 6]
-        if other_sents:
-            claim_neg = other_sents[0] if other_sents[0].endswith(".") else other_sents[0] + "."
-            examples.append(TaskExample(text_a=premise, text_b=claim_neg, label=1))
+        primary = _get_primary_disease(docs[i], valid) or "other"
+        same_peers = [j for j in by_disease.get(primary, []) if j != i]
+
+        # Alternate between negated/term-swapped own claim and same-disease peer sentence
+        if same_peers and rng.random() < 0.5:
+            peer_idx = rng.choice(same_peers)
+            peer_sent = doc_sents[peer_idx][0]
+            claim_neg = peer_sent if peer_sent.endswith(".") else peer_sent + "."
+        else:
+            claim_neg = _make_perturbed_claim(claim_pos)
+            if not claim_neg.endswith("."):
+                claim_neg += "."
+        examples.append(TaskExample(text_a=premise, text_b=claim_neg, label=1))
 
     rng.shuffle(examples)
     return examples, label_names
 
 
-def build_similarity_examples(docs: list[DocumentRecord], seed: int = 42) -> tuple[list[TaskExample], list[str]]:
-    """Build dual-order clinical document similarity pairs (same disease vs different)."""
+def build_similarity_examples(
+    docs: list[DocumentRecord],
+    seed: int = 42,
+    max_pairs: int = 20_000,
+) -> tuple[list[TaskExample], list[str]]:
+    """Sample a bounded, balanced set of clinical similarity pairs (50% same / 50% different).
+
+    Replaces the old O(N^2) nested loop (~7.8B pairs at 125k docs) with O(max_pairs) sampling.
+    """
     rng = random.Random(seed)
     label_names = ["different_topic", "same_disease"]
-    examples: list[TaskExample] = []
-    for i in range(len(docs)):
-        for j in range(i + 1, len(docs)):
-            same = bool(set(docs[i].diseases) & set(docs[j].diseases))
-            examples.append(
-                TaskExample(
-                    text_a=f"{docs[i].title}. {docs[i].text[:350]}",
-                    text_b=f"{docs[j].title}. {docs[j].text[:350]}",
-                    label=1 if same else 0,
+    if len(docs) < 2 or max_pairs <= 0:
+        return [], label_names
+
+    valid = set(CORE_DISEASES)
+    by_disease: dict[str, list[int]] = defaultdict(list)
+    doc_primary: list[str | None] = []
+    for idx, d in enumerate(docs):
+        p = _get_primary_disease(d, valid)
+        doc_primary.append(p)
+        if p is not None:
+            by_disease[p].append(idx)
+
+    # Compute exact pair ceiling when corpus is tiny (e.g., unit tests with 8-10 docs)
+    total_possible = len(docs) * (len(docs) - 1) // 2
+    if total_possible <= max_pairs:
+        examples: list[TaskExample] = []
+        for i in range(len(docs)):
+            for j in range(i + 1, len(docs)):
+                same = bool(set(docs[i].diseases) & set(docs[j].diseases))
+                examples.append(
+                    TaskExample(
+                        text_a=f"{docs[i].title}. {docs[i].text[:350]}",
+                        text_b=f"{docs[j].title}. {docs[j].text[:350]}",
+                        label=1 if same else 0,
+                    )
                 )
+        rng.shuffle(examples)
+        return examples, label_names
+
+    target_pos = max_pairs // 2
+    target_neg = max_pairs - target_pos
+    examples = []
+    seen_pairs: set[tuple[int, int]] = set()
+
+    pos_groups = [idxs for idxs in by_disease.values() if len(idxs) >= 2]
+    attempts = 0
+    while sum(1 for e in examples if e.label == 1) < target_pos and pos_groups and attempts < target_pos * 5:
+        attempts += 1
+        grp = rng.choice(pos_groups)
+        i, j = rng.sample(grp, k=2)
+        key = (i, j) if i < j else (j, i)
+        if key in seen_pairs:
+            continue
+        seen_pairs.add(key)
+        examples.append(
+            TaskExample(
+                text_a=f"{docs[i].title}. {docs[i].text[:350]}",
+                text_b=f"{docs[j].title}. {docs[j].text[:350]}",
+                label=1,
             )
+        )
+
+    disease_keys = [k for k, v in by_disease.items() if v]
+    attempts = 0
+    while sum(1 for e in examples if e.label == 0) < target_neg and len(disease_keys) >= 2 and attempts < target_neg * 5:
+        attempts += 1
+        d1, d2 = rng.sample(disease_keys, k=2)
+        i = rng.choice(by_disease[d1])
+        j = rng.choice(by_disease[d2])
+        if set(docs[i].diseases) & set(docs[j].diseases):
+            continue
+        key = (i, j) if i < j else (j, i)
+        if key in seen_pairs:
+            continue
+        seen_pairs.add(key)
+        examples.append(
+            TaskExample(
+                text_a=f"{docs[i].title}. {docs[i].text[:350]}",
+                text_b=f"{docs[j].title}. {docs[j].text[:350]}",
+                label=0,
+            )
+        )
+
     rng.shuffle(examples)
     return examples, label_names
 
 
-def build_multiple_choice_examples(docs: list[DocumentRecord], seed: int = 42) -> tuple[list[TaskExample], list[str]]:
-    """Build 4-choice neurological disease identification QA examples from corpus abstracts."""
+def build_multiple_choice_examples(
+    docs: list[DocumentRecord],
+    seed: int = 42,
+    mask_diseases: bool = True,
+    tagger: DiseaseTagger | None = None,
+) -> tuple[list[TaskExample], list[str]]:
+    """Build 4-choice neurological disease identification QA examples with disease-name masking."""
     rng = random.Random(seed)
     all_diseases = list(CORE_DISEASES)
+    valid = set(all_diseases)
+    masker = (tagger or DiseaseTagger()) if mask_diseases else None
+
     examples: list[TaskExample] = []
     for d in docs:
-        primary = next((dis for dis in d.diseases if dis in all_diseases), None)
+        primary = _get_primary_disease(d, valid)
         if primary is None:
             continue
         distractors = [dis for dis in all_diseases if dis != primary]
@@ -122,10 +289,11 @@ def build_multiple_choice_examples(docs: list[DocumentRecord], seed: int = 42) -
         rng.shuffle(options)
         gold_idx = options.index(primary)
         pretty = [opt.replace("_", " ").title() for opt in options]
-        # Mask disease name cues lightly from the question string
+        raw_ctx = d.text[:450]
+        ctx = masker.mask_diseases(raw_ctx) if masker is not None else raw_ctx
         examples.append(
             TaskExample(
-                text_a=d.text[:350],
+                text_a=ctx,
                 text_b="Which neurological disorder is described by this passage?",
                 choices=pretty,
                 label=gold_idx,
@@ -138,22 +306,25 @@ def build_task_examples(
     docs: list[DocumentRecord],
     task_name: str,
     seed: int = 42,
+    mask_diseases: bool = True,
+    max_similarity_pairs: int = 20_000,
+    max_entailment_examples: int = 40_000,
 ) -> tuple[list[TaskExample], list[str], str]:
     """Return `(examples, label_names, model_task_type)`."""
     if task_name == "classification":
-        ex, names = build_disease_classification_examples(docs)
+        ex, names = build_disease_classification_examples(docs, mask_diseases=mask_diseases)
         return ex, names, "classification"
     if task_name == "evidence":
         ex, names = build_evidence_tier_examples(docs)
         return ex, names, "classification"
     if task_name == "entailment":
-        ex, names = build_entailment_examples(docs, seed=seed)
+        ex, names = build_entailment_examples(docs, seed=seed, max_examples=max_entailment_examples)
         return ex, names, "entailment"
     if task_name == "similarity":
-        ex, names = build_similarity_examples(docs, seed=seed)
+        ex, names = build_similarity_examples(docs, seed=seed, max_pairs=max_similarity_pairs)
         return ex, names, "similarity"
     if task_name == "multiple_choice":
-        ex, names = build_multiple_choice_examples(docs, seed=seed)
+        ex, names = build_multiple_choice_examples(docs, seed=seed, mask_diseases=mask_diseases)
         return ex, names, "multiple_choice"
     raise ValueError(f"Unknown GPT-1 task: {task_name}")
 
@@ -187,8 +358,18 @@ class GPT1FineTuner:
             max_seq_len=int(cfg.get("max_seq_len", 128)),
         )
 
-    def _init_backbone(self, pretrained_checkpoint: str | Path | None, layers_to_transfer: int | None) -> NeuroMindLM:
-        if pretrained_checkpoint and Path(pretrained_checkpoint).exists():
+    def _init_backbone(
+        self,
+        pretrained_checkpoint: str | Path | None,
+        layers_to_transfer: int | None,
+        use_pretrained: bool = True,
+    ) -> NeuroMindLM:
+        if use_pretrained:
+            if not pretrained_checkpoint or not Path(pretrained_checkpoint).exists():
+                raise FileNotFoundError(
+                    f"Pretrained checkpoint not found: '{pretrained_checkpoint}'. "
+                    "Train Stage 1 first or explicitly pass use_pretrained=False / --no-pretrain."
+                )
             payload = CheckpointManager.load(pretrained_checkpoint, device="cpu")
             cfg = NeuroMindConfig.from_dict(payload["model_config"])
             backbone = NeuroMindLM(cfg)
@@ -200,7 +381,7 @@ class GPT1FineTuner:
             return backbone.to(self.device)
 
         if self.model_cfg is None:
-            raise ValueError("No pretrained checkpoint found and no fallback model_cfg provided.")
+            raise ValueError("No fallback model_cfg provided for random initialization.")
         cfg = self.model_cfg
         cfg.vocab_size = self.tokenizer.vocab_size
         logger.info("Initializing randomly (no pre-training ablation): %s", cfg.name)
@@ -233,7 +414,6 @@ class GPT1FineTuner:
             )
 
         if task_type == "multiple_choice":
-            # Flatten choices then reshape (B, K, T)
             flat_items = []
             num_choices = len(batch[0].choices or [])
             for ex in batch:
@@ -296,6 +476,9 @@ class GPT1FineTuner:
     ) -> dict[str, Any]:
         task_name = str(self.cfg.get("task", "classification"))
         seed = int(self.cfg.get("seed", 42))
+        mask_diseases = bool(self.cfg.get("mask_diseases", True))
+        max_sim_pairs = int(self.cfg.get("max_similarity_pairs", 20_000))
+        max_ent_examples = int(self.cfg.get("max_entailment_examples", 40_000))
 
         if train_docs is None:
             train_docs = [DocumentRecord.from_dict(r) for r in read_jsonl(self.cfg["train_jsonl"])]
@@ -303,8 +486,18 @@ class GPT1FineTuner:
             val_docs = [DocumentRecord.from_dict(r) for r in read_jsonl(self.cfg["val_jsonl"])]
         val_docs = val_docs or []
 
-        train_ex, label_names, task_type = build_task_examples(train_docs, task_name, seed=seed)
-        val_ex, _, _ = build_task_examples(val_docs, task_name, seed=seed + 1)
+        train_ex, label_names, task_type = build_task_examples(
+            train_docs, task_name, seed=seed,
+            mask_diseases=mask_diseases,
+            max_similarity_pairs=max_sim_pairs,
+            max_entailment_examples=max_ent_examples,
+        )
+        val_ex, _, _ = build_task_examples(
+            val_docs, task_name, seed=seed + 1,
+            mask_diseases=mask_diseases,
+            max_similarity_pairs=min(5_000, max_sim_pairs),
+            max_entailment_examples=min(10_000, max_ent_examples),
+        )
         if not train_ex:
             raise ValueError(f"No training examples produced for GPT-1 task '{task_name}'.")
 
@@ -312,8 +505,11 @@ class GPT1FineTuner:
         transfer_k = self.cfg.get("layers_to_transfer") if layers_to_transfer is None else layers_to_transfer
         ckpt_path = self.cfg.get("pretrained_checkpoint") if use_pretrained else None
 
-        backbone = self._init_backbone(ckpt_path, layers_to_transfer=transfer_k)
-        # Keep sequence lengths strictly within backbone positional capacity
+        backbone = self._init_backbone(
+            ckpt_path,
+            layers_to_transfer=transfer_k,
+            use_pretrained=use_pretrained,
+        )
         self.input_tx.max_seq_len = min(self.input_tx.max_seq_len, backbone.config.max_seq_len)
 
         model = NeuroMindForSequenceTask(
@@ -345,7 +541,6 @@ class GPT1FineTuner:
         log_dir = Path(self.cfg.get("log_dir", "artifacts/logs"))
         metrics = JsonlMetricsLogger(log_dir / f"{self.cfg.get('run_name', 'gpt1_task')}.jsonl")
 
-        final_task_loss = 0.0
         final_aux_loss = 0.0
         model.train()
 
@@ -365,7 +560,6 @@ class GPT1FineTuner:
                 torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm)
                 optimizer.step()
 
-                final_task_loss = float(out["task_loss"].item())
                 final_aux_loss = float(out["aux_lm_loss"].item()) if out["aux_lm_loss"] is not None else 0.0
                 global_step += 1
 
@@ -376,6 +570,7 @@ class GPT1FineTuner:
                     "epoch": epoch,
                     "step": global_step,
                     "task": task_name,
+                    "mask_diseases": mask_diseases,
                     "use_pretrained": use_pretrained,
                     "layers_transferred": transfer_k,
                     "aux_lm_lambda": float(lam),
@@ -392,6 +587,7 @@ class GPT1FineTuner:
         summary = {
             "task": task_name,
             "task_type": task_type,
+            "mask_diseases": mask_diseases,
             "label_names": label_names,
             "use_pretrained": use_pretrained,
             "layers_transferred": backbone.config.n_layers if (use_pretrained and transfer_k is None) else (transfer_k if use_pretrained else 0),

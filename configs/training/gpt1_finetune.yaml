@@ -1,7 +1,7 @@
 # Stage 2 GPT-1 Discriminative Fine-Tuning with Auxiliary LM Objective:
 # L_3(C) = L_2(C) + lambda * L_1(C)   (Radford et al., 2018, Eq. 5, Section 3.2 & 4.1)
 run_name: gpt1_disease_clf
-pretrained_checkpoint: checkpoints/scratch/smoke/latest.pt
+pretrained_checkpoint: checkpoints/scratch/small/best.pt
 tokenizer_dir: artifacts/tokenizer
 train_jsonl: data/processed/train.jsonl
 val_jsonl: data/processed/val.jsonl
@@ -10,6 +10,8 @@ log_dir: artifacts/logs
 device: auto
 precision: auto
 task: classification           # classification | evidence | entailment | similarity | multiple_choice
+mask_diseases: true            # Prevent keyword-spotting shortcut on disease names/synonyms
+max_similarity_pairs: 20000    # Bounded balanced sampling (avoids O(N^2) pair blowup)
 max_seq_len: 128
 batch_size: 4
 epochs: 3

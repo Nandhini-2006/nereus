@@ -46,6 +46,28 @@ def test_deduplication_removes_exact_and_near_duplicates():
     assert {d.doc_id for d in unique} == {"d1", "d4"}
 
 
+def test_minhash_high_recall_on_small_edits():
+    import random
+
+    rng = random.Random(7)
+    vocab = [f"neuroterm{i}" for i in range(400)]
+    docs = []
+    for g in range(30):
+        words = [rng.choice(vocab) for _ in range(180)]
+        base = " ".join(words)
+        # 4 edits in 180 words -> ~0.78 true 5-gram Jaccard
+        edited_words = list(words)
+        for pos in (15, 60, 110, 155):
+            edited_words[pos] = f"altword{g}_{pos}"
+        edited = " ".join(edited_words)
+        docs.append(DocumentRecord(doc_id=f"orig_{g}", title="T", text=base, source="pubmed"))
+        docs.append(DocumentRecord(doc_id=f"edit_{g}", title="T", text=edited, source="pubmed"))
+
+    unique, dropped = deduplicate_documents(docs, jaccard_threshold=0.70)
+    assert dropped >= 27, f"Expected high near-dup recall (>=27/30), got {dropped}"
+    assert len(unique) <= 33
+
+
 def test_seed_corpus_covers_all_eight_diseases(seed_docs):
     present = {d for doc in seed_docs for d in doc.diseases}
     assert set(CORE_DISEASES).issubset(present)

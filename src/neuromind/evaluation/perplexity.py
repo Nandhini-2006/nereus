@@ -41,6 +41,18 @@ def compute_dataset_perplexity(
     }
 
 
+def compute_bits_per_byte(mean_loss_nats: float, num_tokens: int, num_bytes: int) -> float:
+    """Convert cross-entropy loss (nats/token) into tokenizer-agnostic bits per byte (BPB).
+
+    Use BPB (not raw perplexity) when comparing models with different vocabularies
+    such as NeuroMind (8k BPE), GPT-2 (50k BPE), and BioGPT (42k BPE).
+    """
+    if not math.isfinite(mean_loss_nats) or num_bytes <= 0 or num_tokens <= 0:
+        return float("nan")
+    total_bits = (mean_loss_nats * num_tokens) / math.log(2.0)
+    return round(total_bits / num_bytes, 5)
+
+
 @torch.no_grad()
 def compute_sliding_perplexity(
     model: Any,
@@ -49,8 +61,9 @@ def compute_sliding_perplexity(
     stride: int = 256,
     device: str = "cpu",
     is_hf_model: bool = False,
+    total_utf8_bytes: int | None = None,
 ) -> dict[str, float]:
-    """Compute exact sliding-window perplexity over a sequence of token IDs."""
+    """Compute exact sliding-window perplexity (and optional bits-per-byte) over token IDs."""
     if len(token_ids) < 2:
         return {"loss": float("nan"), "perplexity": float("nan"), "tokens": 0}
     model.eval()
@@ -99,8 +112,11 @@ def compute_sliding_perplexity(
     if counted == 0 or not nlls:
         return {"loss": float("nan"), "perplexity": float("nan"), "tokens": 0}
     mean_nll = float(torch.stack(nlls).sum().item()) / counted
-    return {
+    out = {
         "loss": round(mean_nll, 5),
         "perplexity": round(math.exp(min(mean_nll, 20.0)), 3),
         "tokens": counted,
     }
+    if total_utf8_bytes is not None and total_utf8_bytes > 0:
+        out["bits_per_byte"] = compute_bits_per_byte(mean_nll, counted, total_utf8_bytes)
+    return out

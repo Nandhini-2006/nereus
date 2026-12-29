@@ -1,10 +1,12 @@
-"""Lightweight pure-Python BM25 lexical scorer and Reciprocal Rank Fusion (RRF)."""
+"""Memory-compact, disk-cacheable BM25 Okapi scorer and Reciprocal Rank Fusion (RRF)."""
 
 from __future__ import annotations
 
 import math
+import pickle
 import re
 from collections import Counter
+from pathlib import Path
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)?")
 
@@ -14,40 +16,107 @@ def tokenize_lexical(text: str) -> list[str]:
 
 
 class BM25Scorer:
-    """Zero-dependency BM25 Okapi scorer for hybrid neurological term matching."""
+    """Compact integer-indexed BM25 scorer with disk persistence (no raw token lists kept)."""
 
-    def __init__(self, texts: list[str], k1: float = 1.5, b: float = 0.75) -> None:
+    def __init__(self, texts: list[str] | None = None, k1: float = 1.5, b: float = 0.75) -> None:
         self.k1 = k1
         self.b = b
-        self.doc_tokens = [tokenize_lexical(t) for t in texts]
-        self.doc_lens = [len(toks) for toks in self.doc_tokens]
-        self.avg_dl = sum(self.doc_lens) / max(1, len(self.doc_lens))
-        self.tfs = [Counter(toks) for toks in self.doc_tokens]
+        self.vocab: dict[str, int] = {}
+        self.idf: dict[int, float] = {}
+        self.doc_lens: list[int] = []
+        self.avg_dl: float = 1.0
+        # Inverted postings: term_id -> list of (doc_idx, term_freq) (vastly smaller than per-doc Counter)
+        self.postings: dict[int, list[tuple[int, int]]] = {}
+        if texts is not None:
+            self._build(texts)
 
-        df: Counter[str] = Counter()
-        for tf in self.tfs:
-            for term in tf:
-                df[term] += 1
+    def _build(self, texts: list[str]) -> None:
         n_docs = len(texts)
+        self.doc_lens = [0] * n_docs
+        df: Counter[int] = Counter()
+
+        for doc_idx, text in enumerate(texts):
+            toks = tokenize_lexical(text)
+            self.doc_lens[doc_idx] = len(toks)
+            counts = Counter(toks)
+            for term, freq in counts.items():
+                tid = self.vocab.get(term)
+                if tid is None:
+                    tid = len(self.vocab)
+                    self.vocab[term] = tid
+                self.postings.setdefault(tid, []).append((doc_idx, freq))
+                df[tid] += 1
+
+        self.avg_dl = sum(self.doc_lens) / max(1, n_docs)
         self.idf = {
-            term: math.log(1.0 + (n_docs - freq + 0.5) / (freq + 0.5))
-            for term, freq in df.items()
+            tid: math.log(1.0 + (n_docs - freq + 0.5) / (freq + 0.5))
+            for tid, freq in df.items()
         }
 
     def score_all(self, query: str) -> list[float]:
-        q_terms = tokenize_lexical(query)
-        scores = [0.0] * len(self.doc_tokens)
-        for i, tf in enumerate(self.tfs):
-            dl = self.doc_lens[i]
-            norm = self.k1 * (1.0 - self.b + self.b * dl / max(self.avg_dl, 1e-6))
-            s = 0.0
-            for term in q_terms:
-                f = tf.get(term, 0)
-                if f == 0:
-                    continue
-                s += self.idf.get(term, 0.0) * (f * (self.k1 + 1.0)) / (f + norm)
-            scores[i] = s
+        scores = [0.0] * len(self.doc_lens)
+        for idx, val in self.score_indices(query, allowed_indices=None).items():
+            scores[idx] = val
         return scores
+
+    def score_indices(
+        self,
+        query: str,
+        allowed_indices: set[int] | None = None,
+    ) -> dict[int, float]:
+        """Score matching docs via inverted postings (optionally restricted to `allowed_indices`)."""
+        scores: dict[int, float] = {}
+        q_terms = tokenize_lexical(query)
+        avg = max(self.avg_dl, 1e-6)
+        k1 = self.k1
+        b = self.b
+
+        for term in q_terms:
+            tid = self.vocab.get(term)
+            if tid is None:
+                continue
+            idf = self.idf.get(tid, 0.0)
+            post_list = self.postings.get(tid)
+            if not post_list:
+                continue
+            for doc_idx, freq in post_list:
+                if allowed_indices is not None and doc_idx not in allowed_indices:
+                    continue
+                dl = self.doc_lens[doc_idx]
+                norm = k1 * (1.0 - b + b * dl / avg)
+                scores[doc_idx] = scores.get(doc_idx, 0.0) + idf * (freq * (k1 + 1.0)) / (freq + norm)
+        return scores
+
+    def save(self, path: str | Path) -> Path:
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("wb") as f:
+            pickle.dump(
+                {
+                    "k1": self.k1,
+                    "b": self.b,
+                    "vocab": self.vocab,
+                    "idf": self.idf,
+                    "doc_lens": self.doc_lens,
+                    "avg_dl": self.avg_dl,
+                    "postings": self.postings,
+                },
+                f,
+                protocol=pickle.HIGHEST_PROTOCOL,
+            )
+        return out
+
+    @classmethod
+    def load(cls, path: str | Path) -> BM25Scorer:
+        with Path(path).open("rb") as f:
+            state = pickle.load(f)
+        scorer = cls(texts=None, k1=state["k1"], b=state["b"])
+        scorer.vocab = state["vocab"]
+        scorer.idf = state["idf"]
+        scorer.doc_lens = state["doc_lens"]
+        scorer.avg_dl = state["avg_dl"]
+        scorer.postings = state["postings"]
+        return scorer
 
 
 def reciprocal_rank_fusion(

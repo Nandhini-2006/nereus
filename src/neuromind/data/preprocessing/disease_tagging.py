@@ -47,3 +47,22 @@ class DiseaseTagger:
         merged = list(dict.fromkeys([*doc.diseases, *detected]))
         doc.diseases = merged
         return doc
+
+    def mask_diseases(self, text: str, replacement: str = "[DISEASE]") -> str:
+        """Replace disease names and registry synonyms so classifiers cannot shortcut on keywords."""
+        if not text:
+            return text
+        if not hasattr(self, "_mask_pattern"):
+            all_terms: list[str] = []
+            for key, entry in self.diseases_cfg.items():
+                all_terms.append(key.replace("_", " "))
+                display = entry.get("display_name", "")
+                if display:
+                    all_terms.append(display)
+                all_terms.extend(entry.get("synonyms", []))
+            escaped = sorted({re.escape(t.lower()) for t in all_terms if t and len(t) >= 3}, key=len, reverse=True)
+            # Also mask short core acronyms like 'als', 'ad', 'ms', 'tia' strictly on word boundaries
+            short_terms = [re.escape(t.lower()) for entry in self.diseases_cfg.values() for t in entry.get("synonyms", []) if 2 <= len(t) < 3]
+            combined = sorted(set(escaped + short_terms), key=len, reverse=True)
+            self._mask_pattern = re.compile(r"\b(?:" + "|".join(combined) + r")\b", re.IGNORECASE)
+        return self._mask_pattern.sub(replacement, text)

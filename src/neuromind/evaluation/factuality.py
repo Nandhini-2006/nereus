@@ -74,4 +74,40 @@ def compute_factual_consistency(
         "supported_claims": supported,
         "consistency_score": round(supported / len(claims), 4),
         "unsupported_claims": unsupported,
+        "method": "lexical_overlap_heuristic",
     }
+
+
+def compute_nli_consistency(
+    answer: str,
+    passages: list[RetrievedPassage],
+    nli_model_name: str = "cross-encoder/nli-deberta-v3-small",
+) -> dict[str, Any]:
+    """Optional NLI-based claim verification against retrieved passages.
+
+    If `sentence-transformers` or the NLI checkpoint is unavailable offline, returns
+    an explicit `status="nli_unavailable"` flag rather than pretending NLI ran.
+    """
+    claims = split_claims(answer)
+    if not claims or not passages:
+        return {"status": "empty_input", "num_claims": len(claims), "entailed_rate": None}
+    try:
+        from sentence_transformers import CrossEncoder
+
+        model = CrossEncoder(nli_model_name, device="cpu")
+        evidence = " ".join(p.chunk.text for p in passages[:3])[:1800]
+        pairs = [(evidence, claim) for claim in claims]
+        scores = model.predict(pairs)
+        # DeBERTa NLI CrossEncoder label order: [contradiction, entailment, neutral]
+        entailed = sum(1 for row in scores if int(row.argmax()) == 1)
+        contradicted = sum(1 for row in scores if int(row.argmax()) == 0)
+        return {
+            "status": "ok",
+            "method": f"nli:{nli_model_name}",
+            "num_claims": len(claims),
+            "entailed_claims": entailed,
+            "contradicted_claims": contradicted,
+            "entailed_rate": round(entailed / len(claims), 4),
+        }
+    except Exception as exc:
+        return {"status": "nli_unavailable", "reason": str(exc), "entailed_rate": None}

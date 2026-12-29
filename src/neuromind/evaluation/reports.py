@@ -60,19 +60,25 @@ def generate_markdown_report(
     for res in mode_results:
         s = res["summary"]
         hit = f"{s['retrieval_hit_rate']:.2%}" if s.get("retrieval_hit_rate") is not None else "—"
+        cons = f"{s['avg_consistency']:.2%}" if s.get("avg_consistency") is not None else "—"
+        cp = f"{s['avg_citation_precision']:.2%}" if s.get("avg_citation_precision") is not None else "—"
+        ur = f"{s['avg_unsupported_rate']:.2%}" if s.get("avg_unsupported_rate") is not None else "—"
         lines.append(
             f"| `{s['mode']}` | {s['model_name']} | {s['avg_keyword_recall']:.2%} | "
-            f"{s['avg_token_f1']:.3f} | {s['avg_rouge_l']:.3f} | {s['avg_consistency']:.2%} | "
-            f"{s['avg_citation_precision']:.2%} | {s['avg_unsupported_rate']:.2%} | {hit} | "
+            f"{s['avg_token_f1']:.3f} | {s['avg_rouge_l']:.3f} | {cons} | "
+            f"{cp} | {ur} | {hit} | "
             f"{s['avg_latency_ms']:.1f} |"
         )
     lines.extend(
         [
             "",
-            "## Notes on Limitations",
+            "## Notes on Limitations & Fair Comparison",
             "",
-            "- Automated keyword, token-F1, overlap, and citation heuristics are research diagnostics only.",
-            "- They do **not** measure clinical safety, diagnostic accuracy, or real-world efficacy.",
+            "- Compare `llm_only`, `rag_only`, and `llm_plus_rag` primarily on **QA metrics** (Keyword Recall, Token F1, ROUGE-L).",
+            "- `rag_only` copies retrieved sentences directly, so lexical-overlap consistency and citation precision favor it by design.",
+            "- `llm_only` receives no retrieved passages, so grounding metrics are reported as `—` (N/A) rather than penalized.",
+            "- Raw perplexity is **not** comparable across different tokenizers; compare **bits-per-byte (BPB)** when benchmarking NeuroMind vs. GPT-2 vs. BioGPT.",
+            "- Automated heuristics do **not** measure clinical safety, diagnostic accuracy, or real-world efficacy.",
             "- Any medical use requires independent clinical validation by qualified neurologists.",
         ]
     )
