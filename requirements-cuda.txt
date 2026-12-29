@@ -1,8 +1,8 @@
 # Install CUDA-enabled PyTorch for NVIDIA GeForce MX550 (Turing CC 7.5, Driver 596.71 / CUDA 13.2)
 # Run inside your activated .venv:
-#   pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu126
+#   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
 # (or cu128 if cu126 wheels are unavailable for your platform)
 #
 # Optional: after installing CUDA torch, verify with:
 #   python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())"
-torch==2.8.0
+torch==2.14.1
