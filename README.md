@@ -2,7 +2,7 @@
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch 2.8](https://img.shields.io/badge/PyTorch-2.8-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Status: Research Prototype](https://img.shields.io/badge/Status-Experimental%20Research-orange)]()
 
 > **Medical & Scientific Disclaimer:** **Nereus (NeuroMind)** is an experimental, open-source research and educational framework for exploring domain-specific neurological language modeling. It is **not** a medical device, has **not** undergone independent clinical validation, and must **not** be used for diagnosis, treatment planning, clinical decision-making, or medical emergencies. Always consult a qualified neurologist or licensed healthcare professional.
@@ -498,4 +498,4 @@ pytest -v
 - Lewis, P., et al. (2020). *Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks*. NeurIPS.
 - Luo, R., et al. (2022). *BioGPT: Generative Pre-trained Transformer for Biomedical Text Generation and Mining*.
 
-Released under the [MIT License](LICENSE). Biomedical abstracts fetched by users remain subject to their respective publishers' and NCBI/NLM terms of use.
+Released under the [Apache License 2.0](LICENSE). Biomedical abstracts fetched by users remain subject to their respective publishers' and NCBI/NLM terms of use.
