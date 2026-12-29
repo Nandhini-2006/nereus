@@ -10,6 +10,7 @@ import requests
 
 from neuromind.schemas import DocumentRecord
 from neuromind.utils.logging_utils import get_logger
+from neuromind.utils.security import DEFAULT_ALLOWED_HOSTS, validate_url
 
 
 class AbstractSourceFetcher(ABC):
@@ -38,6 +39,7 @@ class AbstractSourceFetcher(ABC):
         self._last_request_ts = time.monotonic()
 
     def _get(self, url: str, params: dict[str, Any] | None = None) -> requests.Response:
+        validate_url(url, allowed_hosts=DEFAULT_ALLOWED_HOSTS, require_https=True)
         last_exc: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             self._throttle()

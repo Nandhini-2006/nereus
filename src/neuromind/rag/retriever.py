@@ -62,9 +62,9 @@ class NeuroRetriever:
             embedder_backend=embedder.backend,
         )
         out = store.save(index_dir)
-        embedder.save_state(out / "embedder.pkl")
+        embedder.save_state(out)
         bm25 = BM25Scorer(texts)
-        bm25.save(out / "bm25.pkl")
+        bm25.save(out / "bm25.json")
         return cls(store=store, embedder=embedder, bm25=bm25)
 
     @classmethod
@@ -76,8 +76,8 @@ class NeuroRetriever:
     ) -> NeuroRetriever:
         d = Path(index_dir)
         store = FaissVectorStore.load(d)
-        embedder = TextEmbedder.load_state(d / "embedder.pkl", device=device)
-        bm25_path = d / "bm25.pkl"
+        embedder = TextEmbedder.load_state(d, device=device)
+        bm25_path = d / "bm25.json"
         if bm25_path.exists():
             bm25 = BM25Scorer.load(bm25_path)
         else:

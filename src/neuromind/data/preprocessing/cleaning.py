@@ -6,6 +6,8 @@ import html
 import re
 import unicodedata
 
+from neuromind.utils.security import scrub_pii
+
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _MULTI_SPACE_RE = re.compile(r"[ \t\f\v]+")
 _MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
@@ -17,8 +19,8 @@ _BOILERPLATE_PATTERNS = (
 )
 
 
-def clean_medical_text(text: str) -> str:
-    """Normalize Unicode/HTML/boilerplate while keeping medical units and symbols intact."""
+def clean_medical_text(text: str, redact_pii: bool = True) -> str:
+    """Normalize Unicode/HTML/boilerplate and scrub PII while keeping clinical units intact."""
     if not text:
         return ""
     out = html.unescape(text)
@@ -29,6 +31,8 @@ def clean_medical_text(text: str) -> str:
 
     for pat in _BOILERPLATE_PATTERNS:
         out = pat.sub("", out)
+    if redact_pii:
+        out = scrub_pii(out)
 
     lines = [_MULTI_SPACE_RE.sub(" ", line).strip() for line in out.split("\n")]
     out = "\n".join(line for line in lines if line or True)

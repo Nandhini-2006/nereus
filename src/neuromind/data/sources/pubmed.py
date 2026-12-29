@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET
 from typing import Any
 
 from neuromind.data.sources.base import AbstractSourceFetcher
+from neuromind.data.sources.xml_safe import safe_fromstring
 from neuromind.schemas import DocumentRecord
 
 
 def parse_pubmed_xml(xml_text: str, disease_hint: str = "") -> list[DocumentRecord]:
-    """Parse PubMed efetch XML into normalized DocumentRecord items."""
-    root = ET.fromstring(xml_text)
+    """Parse PubMed efetch XML safely using defusedxml into normalized DocumentRecord items."""
+    root = safe_fromstring(xml_text)
     records: list[DocumentRecord] = []
 
     for article in root.findall(".//PubmedArticle"):

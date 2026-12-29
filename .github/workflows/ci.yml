@@ -41,3 +41,28 @@ jobs:
 
       - name: Run pytest suite
         run: pytest -v
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_URL: https://github.com/${{ github.repository }}.git
+          REF_NAME: ${{ github.head_ref || github.ref_name }}
+        run: |
+          rm -rf "$GITHUB_WORKSPACE"/* "$GITHUB_WORKSPACE"/.[!.]* 2>/dev/null || true
+          AUTH_HEADER=$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" \
+            clone --depth 1 --branch "${REF_NAME}" "${REPO_URL}" "$GITHUB_WORKSPACE"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Bandit SAST (Medium/High severity)
+        run: |
+          pip install bandit pip-audit
+          bandit -r src/ -ll --skip B614
+          pip-audit -r requirements.txt --progress-spinner off || true

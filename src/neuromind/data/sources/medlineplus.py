@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as ET
 
 from neuromind.data.sources.base import AbstractSourceFetcher
+from neuromind.data.sources.xml_safe import safe_fromstring
 from neuromind.schemas import DocumentRecord
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -16,7 +16,7 @@ def _strip_html(text: str) -> str:
 
 
 def parse_medlineplus_xml(xml_text: str, disease_hint: str = "") -> list[DocumentRecord]:
-    root = ET.fromstring(xml_text)
+    root = safe_fromstring(xml_text)
     docs: list[DocumentRecord] = []
     for idx, doc in enumerate(root.findall(".//document")):
         url = doc.attrib.get("url", "").strip()

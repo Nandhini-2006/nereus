@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import json
 import math
-import pickle
 import re
 from collections import Counter
 from pathlib import Path
@@ -88,34 +88,34 @@ class BM25Scorer:
         return scores
 
     def save(self, path: str | Path) -> Path:
+        """Persist BM25 index safely as JSON (no pickle deserialization risk)."""
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        with out.open("wb") as f:
-            pickle.dump(
-                {
-                    "k1": self.k1,
-                    "b": self.b,
-                    "vocab": self.vocab,
-                    "idf": self.idf,
-                    "doc_lens": self.doc_lens,
-                    "avg_dl": self.avg_dl,
-                    "postings": self.postings,
-                },
-                f,
-                protocol=pickle.HIGHEST_PROTOCOL,
-            )
+        payload = {
+            "k1": self.k1,
+            "b": self.b,
+            "vocab": self.vocab,
+            "idf": {str(k): v for k, v in self.idf.items()},
+            "doc_lens": self.doc_lens,
+            "avg_dl": self.avg_dl,
+            "postings": {str(k): v for k, v in self.postings.items()},
+        }
+        out.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
         return out
 
     @classmethod
     def load(cls, path: str | Path) -> BM25Scorer:
-        with Path(path).open("rb") as f:
-            state = pickle.load(f)
-        scorer = cls(texts=None, k1=state["k1"], b=state["b"])
-        scorer.vocab = state["vocab"]
-        scorer.idf = state["idf"]
-        scorer.doc_lens = state["doc_lens"]
-        scorer.avg_dl = state["avg_dl"]
-        scorer.postings = state["postings"]
+        """Load BM25 index safely from JSON."""
+        state = json.loads(Path(path).read_text(encoding="utf-8"))
+        scorer = cls(texts=None, k1=float(state["k1"]), b=float(state["b"]))
+        scorer.vocab = {k: int(v) for k, v in state["vocab"].items()}
+        scorer.idf = {int(k): float(v) for k, v in state["idf"].items()}
+        scorer.doc_lens = [int(x) for x in state["doc_lens"]]
+        scorer.avg_dl = float(state["avg_dl"])
+        scorer.postings = {
+            int(k): [(int(d), int(f)) for d, f in v]
+            for k, v in state["postings"].items()
+        }
         return scorer
 
 

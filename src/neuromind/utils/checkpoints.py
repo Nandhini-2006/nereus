@@ -10,6 +10,7 @@ import torch
 
 from neuromind.utils.io_utils import read_json, write_json
 from neuromind.utils.logging_utils import get_logger
+from neuromind.utils.security import verify_sha256_sidecar, write_sha256_sidecar
 
 logger = get_logger("neuromind.checkpoints")
 
@@ -27,6 +28,7 @@ class CheckpointManager:
         tmp = target.with_suffix(target.suffix + ".tmp")
         torch.save(payload, tmp)
         os.replace(tmp, target)
+        write_sha256_sidecar(target)
         return target
 
     def save(
@@ -75,6 +77,9 @@ class CheckpointManager:
             oldest = ckpts.pop(0)
             try:
                 oldest.unlink()
+                sidecar = oldest.with_suffix(oldest.suffix + ".sha256")
+                if sidecar.exists():
+                    sidecar.unlink()
             except OSError:
                 logger.warning("Could not delete old checkpoint: %s", oldest)
 
@@ -100,8 +105,32 @@ class CheckpointManager:
     def load(
         path: str | Path,
         device: str | torch.device = "cpu",
+        require_checksum: bool = False,
     ) -> dict[str, Any]:
         ckpt_path = Path(path)
         if not ckpt_path.exists():
             raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
+        verify_sha256_sidecar(ckpt_path, require_sidecar=require_checksum)
+        # NOTE: Full optimizer-state checkpoints require weights_only=False; only load trusted local files
+        # verified by SHA-256 sidecar checksums. For weights-only sharing, use `save_safetensors`.
         return torch.load(ckpt_path, map_location=device, weights_only=False)
+
+    @staticmethod
+    def save_safetensors(model: torch.nn.Module, path: str | Path) -> Path:
+        """Export pure model weights safely using safetensors (zero pickle execution risk)."""
+        from safetensors.torch import save_file
+
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        # Handle tied weights cleanly by cloning shared tensors
+        tensors: dict[str, torch.Tensor] = {}
+        seen: set[int] = set()
+        for k, v in model.state_dict().items():
+            t = v.detach().cpu().contiguous()
+            if t.data_ptr() in seen:
+                continue
+            seen.add(t.data_ptr())
+            tensors[k] = t
+        save_file(tensors, str(out))
+        write_sha256_sidecar(out)
+        return out

@@ -27,8 +27,10 @@ def test_rag_chunk_build_search_and_filter(tmp_path, seed_docs):
     assert len(out["citations"]) == 2
     assert "[1]" in out["extractive_answer"]
 
-    # Bug 6 & Minor A: bm25.pkl persisted & pre-filtered retrieval returns full top_k
-    assert (index_dir / "bm25.pkl").exists()
+    # Bug 6 & Security: pickle-free BM25/embedder persistence & pre-filtered retrieval
+    assert (index_dir / "bm25.json").exists()
+    assert (index_dir / "embedder_meta.json").exists()
+    assert not list(index_dir.glob("*.pkl")), "Unexpected pickle file found in RAG index!"
     rare_hits = reloaded.retrieve("neurological disorder", top_k=2, disease_filter="alzheimers")
     assert len(rare_hits) == 2
     assert all("alzheimers" in h.chunk.diseases for h in rare_hits)

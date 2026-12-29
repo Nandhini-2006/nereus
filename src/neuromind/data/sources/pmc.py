@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET
 from typing import Any
 
 from neuromind.data.sources.base import AbstractSourceFetcher
+from neuromind.data.sources.xml_safe import safe_fromstring
 from neuromind.schemas import DocumentRecord
 
 
 def parse_pmc_xml(xml_text: str, disease_hint: str = "", max_chars: int = 8000) -> list[DocumentRecord]:
-    """Parse PMC efetch XML articles into DocumentRecord objects."""
-    root = ET.fromstring(xml_text)
+    """Parse PMC efetch XML articles safely using defusedxml into DocumentRecord objects."""
+    root = safe_fromstring(xml_text)
     records: list[DocumentRecord] = []
     for art in root.findall(".//article"):
         pmcid = ""
