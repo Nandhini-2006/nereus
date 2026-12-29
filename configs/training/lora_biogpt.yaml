@@ -1,0 +1,34 @@
+run_name: lora_biogpt
+base_model: microsoft/biogpt
+train_jsonl: data/processed/train.jsonl
+val_jsonl: data/processed/val.jsonl
+output_dir: checkpoints/lora/biogpt
+log_dir: artifacts/logs
+device: auto
+precision: fp16             # fp16 cuts BioGPT (347M) weights to ~700 MB on CUDA
+load_in_4bit: false         # Enable only after verifying bitsandbytes CUDA on Windows
+load_in_8bit: false
+gradient_checkpointing: true
+max_seq_len: 256
+batch_size: 1
+grad_accum_steps: 16
+num_epochs: 2
+max_steps: 400
+learning_rate: 2.0e-4
+warmup_ratio: 0.05
+weight_decay: 0.01
+max_grad_norm: 1.0
+log_interval: 10
+eval_interval: 50
+save_interval: 100
+seed: 42
+lora:
+  r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  bias: none
+  target_modules:
+    - q_proj
+    - v_proj
+    - k_proj
+    - out_proj

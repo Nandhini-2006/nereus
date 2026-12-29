@@ -1,0 +1,22 @@
+# NeuroMind-Medium (~29.6M parameters, upper MX550 ceiling)
+# Requires gradient_checkpointing=true, micro_batch=2-4, grad_accum, and FP16 AMP on 2 GiB VRAM.
+name: neuromind_medium
+vocab_size: 8192
+max_seq_len: 512
+n_layers: 8
+n_heads: 8
+n_kv_heads: 8
+d_model: 512
+d_ff: 2048
+dropout: 0.1
+attention_dropout: 0.1
+bias: false
+norm_type: rmsnorm
+norm_eps: 1.0e-5
+pos_encoding: rope
+ffn_type: gelu
+rope_theta: 10000.0
+tie_word_embeddings: true
+use_sdpa: true
+gradient_checkpointing: true
+initializer_range: 0.02

@@ -1,0 +1,28 @@
+run_name: scratch_medium
+model_config: configs/model/neuromind_medium.yaml
+tokenizer_dir: artifacts/tokenizer
+data_dir: data/tokenized
+output_dir: checkpoints/scratch/medium
+log_dir: artifacts/logs
+device: auto
+precision: auto
+seed: 42
+batch_size: 2               # Tight VRAM budget on MX550 2 GiB
+grad_accum_steps: 16        # Effective batch = 32 sequences (~16,384 tokens/step)
+seq_len: 512
+max_steps: 3000
+eval_interval: 150
+eval_steps: 20
+log_interval: 25
+save_interval: 300
+learning_rate: 3.5e-4
+min_lr: 3.5e-5
+warmup_steps: 150
+weight_decay: 0.1
+beta1: 0.9
+beta2: 0.95
+max_grad_norm: 1.0
+early_stopping_patience: 6
+max_checkpoints: 2
+num_workers: 0
+pin_memory: true

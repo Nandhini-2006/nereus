@@ -1,0 +1,111 @@
+diseases:
+  alzheimers:
+    display_name: "Alzheimer's disease"
+    mesh_term: "Alzheimer Disease"
+    pubmed_query: '"Alzheimer Disease"[MeSH Terms] OR "Alzheimer''s disease"[Title/Abstract] OR "amyloid beta"[Title/Abstract] OR "tauopathy"[Title/Abstract]'
+    synonyms:
+      - "alzheimer's"
+      - "alzheimers"
+      - "alzheimer disease"
+      - "amyloid-beta"
+      - "amyloid beta"
+      - "tau pathology"
+      - "neurofibrillary tangles"
+      - "ad dementia"
+  parkinsons:
+    display_name: "Parkinson's disease"
+    mesh_term: "Parkinson Disease"
+    pubmed_query: '"Parkinson Disease"[MeSH Terms] OR "Parkinson''s disease"[Title/Abstract] OR "Parkinsonian Disorders"[MeSH Terms] OR "alpha-synuclein"[Title/Abstract]'
+    synonyms:
+      - "parkinson's"
+      - "parkinsons"
+      - "parkinson disease"
+      - "alpha-synuclein"
+      - "lewy body"
+      - "substantia nigra"
+      - "dopaminergic"
+      - "levodopa"
+      - "bradykinesia"
+  epilepsy:
+    display_name: "Epilepsy"
+    mesh_term: "Epilepsy"
+    pubmed_query: '"Epilepsy"[MeSH Terms] OR "Seizures"[MeSH Terms] OR "epilepsy"[Title/Abstract] OR "status epilepticus"[Title/Abstract] OR "drug resistant epilepsy"[Title/Abstract]'
+    synonyms:
+      - "epilepsy"
+      - "epileptic"
+      - "seizure"
+      - "seizures"
+      - "status epilepticus"
+      - "ictal"
+      - "antiepileptic"
+      - "antiseizure"
+      - "temporal lobe epilepsy"
+  multiple_sclerosis:
+    display_name: "Multiple sclerosis"
+    mesh_term: "Multiple Sclerosis"
+    pubmed_query: '"Multiple Sclerosis"[MeSH Terms] OR "Demyelinating Diseases"[MeSH Terms] OR "multiple sclerosis"[Title/Abstract] OR "relapsing-remitting"[Title/Abstract]'
+    synonyms:
+      - "multiple sclerosis"
+      - "demyelination"
+      - "demyelinating"
+      - "relapsing-remitting"
+      - "rrms"
+      - "oligodendrocyte"
+      - "expanded disability status scale"
+      - "edss"
+      - "oligoclonal bands"
+  dementia:
+    display_name: "Dementia"
+    mesh_term: "Dementia"
+    pubmed_query: '"Dementia"[MeSH Terms] OR "Cognitive Dysfunction"[MeSH Terms] OR "vascular dementia"[Title/Abstract] OR "frontotemporal dementia"[Title/Abstract] OR "Lewy Body Disease"[MeSH Terms]'
+    synonyms:
+      - "dementia"
+      - "vascular dementia"
+      - "frontotemporal dementia"
+      - "lewy body dementia"
+      - "mild cognitive impairment"
+      - "cognitive decline"
+      - "neurocognitive disorder"
+  als:
+    display_name: "Amyotrophic lateral sclerosis (ALS)"
+    mesh_term: "Amyotrophic Lateral Sclerosis"
+    pubmed_query: '"Amyotrophic Lateral Sclerosis"[MeSH Terms] OR "Motor Neuron Disease"[MeSH Terms] OR "amyotrophic lateral sclerosis"[Title/Abstract] OR "TDP-43"[Title/Abstract]'
+    synonyms:
+      - "amyotrophic lateral sclerosis"
+      - "als"
+      - "motor neuron disease"
+      - "lou gehrig"
+      - "riluzole"
+      - "edaravone"
+      - "tdp-43"
+      - "c9orf72"
+      - "sod1"
+  huntingtons:
+    display_name: "Huntington's disease"
+    mesh_term: "Huntington Disease"
+    pubmed_query: '"Huntington Disease"[MeSH Terms] OR "Huntington''s disease"[Title/Abstract] OR "huntingtin"[Title/Abstract] OR "CAG repeat"[Title/Abstract]'
+    synonyms:
+      - "huntington's"
+      - "huntingtons"
+      - "huntington disease"
+      - "huntingtin"
+      - "htt gene"
+      - "cag repeat"
+      - "chorea"
+      - "striatal atrophy"
+  stroke:
+    display_name: "Stroke and cerebrovascular disorders"
+    mesh_term: "Stroke"
+    pubmed_query: '"Stroke"[MeSH Terms] OR "Cerebrovascular Disorders"[MeSH Terms] OR "Ischemic Attack, Transient"[MeSH Terms] OR "ischemic stroke"[Title/Abstract] OR "hemorrhagic stroke"[Title/Abstract] OR "subarachnoid hemorrhage"[Title/Abstract]'
+    synonyms:
+      - "stroke"
+      - "ischemic stroke"
+      - "hemorrhagic stroke"
+      - "cerebrovascular"
+      - "transient ischemic attack"
+      - "tia"
+      - "thrombolysis"
+      - "alteplase"
+      - "tenecteplase"
+      - "thrombectomy"
+      - "intracerebral hemorrhage"

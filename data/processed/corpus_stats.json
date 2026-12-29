@@ -1,0 +1,35 @@
+{
+  "raw_count": 143868,
+  "after_filter": 143676,
+  "duplicates_removed": 5021,
+  "final_count": 138655,
+  "total_chars": 215707466,
+  "total_words": 30411374,
+  "filter_stats": {
+    "too_short": 191,
+    "low_alpha": 1,
+    "truncated": 0,
+    "kept": 143676
+  },
+  "by_disease": {
+    "alzheimers": 33719,
+    "dementia": 26454,
+    "parkinsons": 25581,
+    "stroke": 20745,
+    "multiple_sclerosis": 19671,
+    "als": 19554,
+    "epilepsy": 19220,
+    "huntingtons": 17908
+  },
+  "by_evidence_level": {
+    "uncertain": 95340,
+    "preclinical": 22778,
+    "moderate_clinical": 8347,
+    "emerging_research": 6126,
+    "established": 6064
+  },
+  "by_source": {
+    "pubmed": 138645,
+    "seed_corpus": 10
+  }
+}

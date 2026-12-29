@@ -1,0 +1,22 @@
+# NeuroMind-Hybrid-50M (~49.3M parameters, reference config)
+# Borderline on 2 GiB VRAM; intended for CPU/GPU hybrid execution or higher-VRAM machines.
+name: neuromind_hybrid_50m
+vocab_size: 12288
+max_seq_len: 512
+n_layers: 10
+n_heads: 8
+n_kv_heads: 4               # Grouped-Query Attention (GQA) reduces KV-cache memory by 50%
+d_model: 576
+d_ff: 1536
+dropout: 0.1
+attention_dropout: 0.1
+bias: false
+norm_type: rmsnorm
+norm_eps: 1.0e-5
+pos_encoding: rope
+ffn_type: swiglu
+rope_theta: 10000.0
+tie_word_embeddings: true
+use_sdpa: true
+gradient_checkpointing: true
+initializer_range: 0.02

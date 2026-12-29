@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# NeuroMind generated artifacts & large data
+data/raw/*.jsonl
+data/raw/*.xml
+data/raw/*.progress.json
+data/raw/pdfs/*.pdf
+data/processed/*.jsonl
+data/tokenized/*.bin
+data/tokenized/*.json
+data/rag_index/*
+!data/raw/.gitkeep
+!data/raw/pdfs/.gitkeep
+!data/processed/.gitkeep
+!data/tokenized/.gitkeep
+!data/rag_index/.gitkeep
+
+checkpoints/scratch/*
+checkpoints/lora/*
+!checkpoints/scratch/.gitkeep
+!checkpoints/lora/.gitkeep
+
+artifacts/tokenizer/*
+artifacts/logs/*
+artifacts/reports/*
+!artifacts/tokenizer/.gitkeep
+!artifacts/logs/.gitkeep
+!artifacts/reports/.gitkeep
+
+# Misc
+.env
+.DS_Store
+Thumbs.db
+*.tmp
+*.pt
+*.pth
+*.safetensors

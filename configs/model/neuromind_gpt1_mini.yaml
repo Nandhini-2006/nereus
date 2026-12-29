@@ -1,0 +1,22 @@
+# NeuroMind-GPT1-Mini (~14.0M params)
+# Faithful to Radford et al. (2018) "Improving Language Understanding by Generative Pre-Training":
+# learned absolute positional embeddings, LayerNorm, GELU FFN, dropout=0.1, N(0, 0.02) init.
+name: neuromind_gpt1_mini
+vocab_size: 8192
+max_seq_len: 512
+n_layers: 6
+n_heads: 6
+n_kv_heads: 6
+d_model: 384
+d_ff: 1536
+dropout: 0.1
+attention_dropout: 0.1
+bias: true
+norm_type: layernorm
+norm_eps: 1.0e-5
+pos_encoding: learned
+ffn_type: gelu
+tie_word_embeddings: true
+use_sdpa: true
+gradient_checkpointing: false
+initializer_range: 0.02

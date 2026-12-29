@@ -1,0 +1,32 @@
+run_name: lora_gpt2
+base_model: gpt2
+train_jsonl: data/processed/train.jsonl
+val_jsonl: data/processed/val.jsonl
+output_dir: checkpoints/lora/gpt2
+log_dir: artifacts/logs
+device: auto
+precision: fp16
+load_in_4bit: false
+load_in_8bit: false
+gradient_checkpointing: true
+max_seq_len: 256
+batch_size: 2
+grad_accum_steps: 8
+num_epochs: 2
+max_steps: 400
+learning_rate: 2.0e-4
+warmup_ratio: 0.05
+weight_decay: 0.01
+max_grad_norm: 1.0
+log_interval: 10
+eval_interval: 50
+save_interval: 100
+seed: 42
+lora:
+  r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  bias: none
+  target_modules:
+    - c_attn
+    - c_proj

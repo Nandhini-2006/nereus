@@ -1,0 +1,38 @@
+# Independent Retrieval-Augmented Generation (RAG) configuration
+# Runs embeddings + FAISS strictly on CPU so GPU VRAM remains dedicated to the LLM.
+corpus_jsonl: data/processed/corpus.jsonl
+pdf_dir: data/raw/pdfs
+index_dir: data/rag_index
+
+chunking:
+  strategy: section_sliding    # section_sliding | word_sliding
+  chunk_size_words: 180
+  chunk_overlap_words: 40
+  min_chunk_words: 30
+
+embeddings:
+  model_name: sentence-transformers/all-MiniLM-L6-v2
+  device: cpu                  # Keep GPU VRAM free for the generator LLM
+  batch_size: 32
+  normalize: true
+  fallback_tfidf: true         # Offline fallback when HF model isn't cached locally
+
+vector_store:
+  index_type: flat_ip          # flat_ip | ivf_flat
+  nlist: 64
+  nprobe: 8
+
+retrieval:
+  top_k: 5
+  candidate_k: 15
+  use_hybrid_rrf: true         # Combine FAISS dense + BM25 lexical via Reciprocal Rank Fusion
+  rrf_k: 60
+  dense_weight: 0.65
+  lexical_weight: 0.35
+  min_score: 0.0
+
+grounding:
+  max_context_chars: 3200
+  include_evidence_tier: true
+  include_year: true
+  strict_citation_instruction: true

@@ -1,0 +1,23 @@
+# Stage 2 GPT-1 Discriminative Fine-Tuning with Auxiliary LM Objective:
+# L_3(C) = L_2(C) + lambda * L_1(C)   (Radford et al., 2018, Eq. 5, Section 3.2 & 4.1)
+run_name: gpt1_disease_clf
+pretrained_checkpoint: checkpoints/scratch/smoke/latest.pt
+tokenizer_dir: artifacts/tokenizer
+train_jsonl: data/processed/train.jsonl
+val_jsonl: data/processed/val.jsonl
+output_dir: checkpoints/gpt1_tasks/disease_clf
+log_dir: artifacts/logs
+device: auto
+precision: auto
+task: classification           # classification | evidence | entailment | similarity | multiple_choice
+max_seq_len: 128
+batch_size: 4
+epochs: 3
+learning_rate: 6.25e-5         # Exact GPT-1 Section 4.1 fine-tuning learning rate
+warmup_ratio: 0.002            # Exact GPT-1 Section 4.1 warmup (0.2% of updates)
+weight_decay: 0.01             # Exact GPT-1 modified L2 regularization (w=0.01)
+classifier_dropout: 0.1        # Exact GPT-1 Section 4.1 classifier dropout
+aux_lm_lambda: 0.5             # Exact GPT-1 Section 4.1 lambda=0.5
+layers_to_transfer: null       # Set integer k (0..L) for Fig. 2(left) ablation
+max_grad_norm: 1.0
+seed: 42

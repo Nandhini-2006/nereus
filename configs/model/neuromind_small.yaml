@@ -1,0 +1,22 @@
+# NeuroMind-Small (~14.0M parameters, primary MX550 target)
+# Estimated VRAM for full AdamW training (FP16 AMP, batch=4, seq=512): ~0.8 - 1.0 GiB.
+name: neuromind_small
+vocab_size: 8192
+max_seq_len: 512
+n_layers: 6
+n_heads: 6
+n_kv_heads: 6
+d_model: 384
+d_ff: 1536
+dropout: 0.1
+attention_dropout: 0.1
+bias: false
+norm_type: rmsnorm          # rmsnorm | layernorm
+norm_eps: 1.0e-5
+pos_encoding: rope          # rope | learned
+ffn_type: gelu              # gelu | swiglu (gelu matches exact 12*d^2*L sizing)
+rope_theta: 10000.0
+tie_word_embeddings: true
+use_sdpa: true
+gradient_checkpointing: false
+initializer_range: 0.02
