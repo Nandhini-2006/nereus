@@ -1,6 +1,6 @@
 run_name: lora_biogpt
 base_model: microsoft/biogpt
-model_revision: main        # For reproducible/pinned security, replace with an exact HF commit SHA
+model_revision: "eb0d815e95434dc9e3b78f464e52b899bee7d923"  # Pinned immutable HF commit SHA
 train_jsonl: data/processed/train.jsonl
 val_jsonl: data/processed/val.jsonl
 output_dir: checkpoints/lora/biogpt

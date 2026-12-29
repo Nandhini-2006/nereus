@@ -11,6 +11,14 @@ from neuromind.utils.logging_utils import get_logger
 logger = get_logger("neuromind.model.hf_adapter")
 
 
+# Pinned immutable Hugging Face commit SHAs for known default models
+DEFAULT_HF_REVISIONS: dict[str, str] = {
+    "gpt2": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "microsoft/biogpt": "eb0d815e95434dc9e3b78f464e52b899bee7d923",
+    "sentence-transformers/all-MiniLM-L6-v2": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+}
+
+
 class HFLMAdapter:
     """Uniform inference/perplexity interface for pretrained HF models and LoRA adapters."""
 
@@ -20,12 +28,19 @@ class HFLMAdapter:
         adapter_path: str | Path | None = None,
         device: str = "cpu",
         precision: str = "fp16",
-        revision: str = "main",
+        revision: str | None = None,
     ) -> None:
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
+        resolved_rev = revision or DEFAULT_HF_REVISIONS.get(model_name_or_path)
+        if resolved_rev is None and not Path(model_name_or_path).exists():
+            raise ValueError(
+                f"Unpinned Hugging Face model '{model_name_or_path}'. "
+                "Provide an immutable 40-char commit SHA via `revision=`."
+            )
+
         self.model_name = model_name_or_path
-        self.revision = revision
+        self.revision = resolved_rev
         self.device = device
         self.dtype = (
             torch.float16
@@ -35,19 +50,19 @@ class HFLMAdapter:
 
         logger.info(
             "Loading HF tokenizer & model: %s@%s (%s, %s)",
-            model_name_or_path, revision, device, self.dtype,
+            model_name_or_path, resolved_rev or "local", device, self.dtype,
         )
-        self.tokenizer = AutoTokenizer.from_pretrained(
+        self.tokenizer = AutoTokenizer.from_pretrained(  # nosec B615
             model_name_or_path,
-            revision=revision,
+            revision=resolved_rev,
             trust_remote_code=False,
         )
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
 
-        self.model = AutoModelForCausalLM.from_pretrained(
+        self.model = AutoModelForCausalLM.from_pretrained(  # nosec B615
             model_name_or_path,
-            revision=revision,
+            revision=resolved_rev,
             torch_dtype=self.dtype,
             low_cpu_mem_usage=True,
             trust_remote_code=False,

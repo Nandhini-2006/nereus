@@ -1,6 +1,6 @@
 run_name: lora_gpt2
 base_model: gpt2
-model_revision: main        # For reproducible/pinned security, replace with an exact HF commit SHA
+model_revision: "607a30d783dfa663caf39e06633721c8d4cfcd7e"  # Pinned immutable HF commit SHA
 train_jsonl: data/processed/train.jsonl
 val_jsonl: data/processed/val.jsonl
 output_dir: checkpoints/lora/gpt2
