@@ -1,4 +1,4 @@
-# NeuroMind — Domain-Specific Neurological Language Model
+# nereus — Domain-Specific Neurological Language Model
 
 An experimental, modular research repository implementing a custom decoder-only Transformer LLM from scratch in PyTorch, LoRA domain adaptation for pretrained biomedical models (`BioGPT` / `GPT-2`), a decoupled FAISS + BM25 RAG retrieval system, and a multi-metric evaluation suite — engineered for a laptop with **NVIDIA GeForce MX550 (2 GiB VRAM)** and **Intel Core i5-1335U**.
 
